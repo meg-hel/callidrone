@@ -3,8 +3,17 @@
 
 namespace callitx {
 
-    alignas(4) static uint16_t sequence[1] = {
-        20
+    alignas(4) static uint16_t sequence[10] = {
+        40, // Start HIGH
+         0, // D0 LOW
+        40, // D1 HIGH
+         0, // D2 LOW
+        40, // D3 HIGH
+         0, // D4 LOW
+        40, // D5 HIGH
+         0, // D6 LOW
+        40, // D7 HIGH
+         0  // Stop LOW
     };
 
     //%
@@ -29,7 +38,7 @@ namespace callitx {
         NRF_PWM3->SHORTS = 0;
 
         NRF_PWM3->SEQ[0].PTR = (uint32_t)sequence;
-        NRF_PWM3->SEQ[0].CNT = 1;
+        NRF_PWM3->SEQ[0].CNT = 10;
         NRF_PWM3->SEQ[0].REFRESH = 0;
         NRF_PWM3->SEQ[0].ENDDELAY = 0;
 
@@ -45,6 +54,7 @@ namespace callitx {
     //%
     void stop() {
 
+        NRF_PWM3->EVENTS_STOPPED = 0;
         NRF_PWM3->TASKS_STOP = 1;
 
         for (int i = 0; i < 100000; i++) {
