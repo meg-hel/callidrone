@@ -31,7 +31,7 @@ namespace callitx {
 
         NRF_PWM3->MODE = 0;
         NRF_PWM3->PRESCALER = 0;
-        NRF_PWM3->COUNTERTOP = 40;
+        NRF_PWM3->COUNTERTOP = 80;
         NRF_PWM3->DECODER = 0;
 
         NRF_PWM3->LOOP = 0;
