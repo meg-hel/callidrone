@@ -1,6 +1,6 @@
 {
     "name": "pxt-callitx",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "description": "CRSF / ExpressLRS transmitter for Calliope mini V3",
     "license": "MIT",
     "dependencies": {
