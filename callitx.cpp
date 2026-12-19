@@ -6,32 +6,56 @@ namespace callitx {
     static bool initialized = false;
     static bool running = false;
 
-       alignas(4) static uint16_t sequence[20] = {
-        // Inverted UART: 0x55
-        0x8028, // Start
-        0x8000, // D0
-        0x8028, // D1
-        0x8000, // D2
-        0x8028, // D3
-        0x8000, // D4
-        0x8028, // D5
-        0x8000, // D6
-        0x8028, // D7
-        0x8000, // Stop
+    static const uint16_t HIGH_BIT = 0x8028;
+    static const uint16_t LOW_BIT  = 0x8000;
 
-        // Idle LOW: 25 us
-        0x8000, 0x8000,
-        0x8000, 0x8000,
-        0x8000, 0x8000,
-        0x8000, 0x8000,
-        0x8000, 0x8000
+    static const uint8_t testData[] = {
+        0x55, 0xAA, 0x00, 0xFF,
+        0xEE, 0x19, 0x16
     };
 
+    // 7 bytes x 10 bits + 10 idle bits
+    static const int SEQUENCE_LENGTH = 80;
+
+    alignas(4) static uint16_t sequence[SEQUENCE_LENGTH];
+
+    static void buildSequence() {
+
+        int pos = 0;
+
+        for (unsigned int i = 0; i < sizeof(testData); i++) {
+
+            uint8_t value = testData[i];
+
+            // Inverted start bit
+            sequence[pos++] = HIGH_BIT;
+
+            // 8 data bits, LSB first
+            for (int bit = 0; bit < 8; bit++) {
+
+                if (value & (1 << bit)) {
+                    sequence[pos++] = LOW_BIT;
+                } else {
+                    sequence[pos++] = HIGH_BIT;
+                }
+            }
+
+            // Inverted stop bit
+            sequence[pos++] = LOW_BIT;
+        }
+
+        // Idle LOW: 25 us
+        for (int i = 0; i < 10; i++) {
+            sequence[pos++] = LOW_BIT;
+        }
+    }
 
     //%
     void init() {
 
         if (initialized) return;
+
+        buildSequence();
 
         auto pin = pxt::getPin(100);
         pin->setDigitalValue(0);
@@ -50,12 +74,12 @@ namespace callitx {
         NRF_PWM3->LOOP = 1;
 
         NRF_PWM3->SEQ[0].PTR = (uint32_t)sequence;
-        NRF_PWM3->SEQ[0].CNT = 20;
+        NRF_PWM3->SEQ[0].CNT = SEQUENCE_LENGTH;
         NRF_PWM3->SEQ[0].REFRESH = 0;
         NRF_PWM3->SEQ[0].ENDDELAY = 0;
 
         NRF_PWM3->SEQ[1].PTR = (uint32_t)sequence;
-        NRF_PWM3->SEQ[1].CNT = 20;
+        NRF_PWM3->SEQ[1].CNT = SEQUENCE_LENGTH;
         NRF_PWM3->SEQ[1].REFRESH = 0;
         NRF_PWM3->SEQ[1].ENDDELAY = 0;
 
