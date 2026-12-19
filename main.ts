@@ -3,19 +3,19 @@
 namespace callitx {
 
     //% blockId=callitx_init
-    //% block="CalliDrone initialize"
+    //% block="CalliDrone initialisieren"
     //% weight=100
     //% shim=callitx::init
     export function init(): void {}
 
     //% blockId=callitx_test
-    //% block="CalliDrone send test signal"
+    //% block="CalliDrone Testsignal senden"
     //% weight=90
     //% shim=callitx::sendTest
     export function sendTest(): void {}
 
     //% blockId=callitx_stop
-    //% block="CalliDrone stop test signal"
+    //% block="CalliDrone Testsignal stoppen"
     //% weight=80
     //% shim=callitx::stop
     export function stop(): void {}
