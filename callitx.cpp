@@ -6,26 +6,27 @@ namespace callitx {
     static bool initialized = false;
     static bool running = false;
 
-    alignas(4) static uint16_t sequence[20] = {
+       alignas(4) static uint16_t sequence[20] = {
         // Inverted UART: 0x55
-        0x0028, // Start
-        0x0000, // D0
-        0x0028, // D1
-        0x0000, // D2
-        0x0028, // D3
-        0x0000, // D4
-        0x0028, // D5
-        0x0000, // D6
-        0x0028, // D7
-        0x0000, // Stop
+        0x8028, // Start
+        0x8000, // D0
+        0x8028, // D1
+        0x8000, // D2
+        0x8028, // D3
+        0x8000, // D4
+        0x8028, // D5
+        0x8000, // D6
+        0x8028, // D7
+        0x8000, // Stop
 
         // Idle LOW: 25 us
-        0x0000, 0x0000,
-        0x0000, 0x0000,
-        0x0000, 0x0000,
-        0x0000, 0x0000,
-        0x0000, 0x0000
+        0x8000, 0x8000,
+        0x8000, 0x8000,
+        0x8000, 0x8000,
+        0x8000, 0x8000,
+        0x8000, 0x8000
     };
+
 
     //%
     void init() {
