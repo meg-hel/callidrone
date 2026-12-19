@@ -1,6 +1,6 @@
 {
     "name": "callidrone",
-    "version": "0.0.4",
+    "version": "0.0.5",
     "description": "Drohnenfernsteuerung mit Calliope mini V3 und ExpressLRS",
     "license": "MIT",
     "dependencies": {
@@ -10,7 +10,7 @@
         "README.md",
         "main.ts",
         "callitx.cpp",
-        "_locales/de/pxt-callitx-strings.json"
+        "_locales/de/callidrone-strings.json"
     ],
     "testFiles": [
         "test.ts"
