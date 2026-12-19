@@ -1,7 +1,7 @@
 {
-    "name": "pxt-callitx",
-    "version": "0.0.2",
-    "description": "CRSF / ExpressLRS transmitter for Calliope mini V3",
+    "name": "callidrone",
+"version": "0.0.3",
+"description": "Drohnenfernsteuerung mit Calliope mini V3 und ExpressLRS"
     "license": "MIT",
     "dependencies": {
         "core": "*"
