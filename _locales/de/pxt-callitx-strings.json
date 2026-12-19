@@ -1,6 +1,6 @@
 {
-    "callitx|block": "CalliTX",
-    "callitx.init|block": "CalliTX initialisieren",
-    "callitx.sendTest|block": "CalliTX Testsignal senden",
-    "callitx.stop|block": "CalliTX Testsignal stoppen"
+    "callitx|block": "CalliDrone",
+    "callitx.init|block": "CalliDrone initialisieren",
+    "callitx.sendTest|block": "CalliDrone Testsignal senden",
+    "callitx.stop|block": "CalliDrone Testsignal stoppen"
 }
