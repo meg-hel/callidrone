@@ -9,14 +9,10 @@ namespace callitx {
     static const uint16_t HIGH_BIT = 0x8028;
     static const uint16_t LOW_BIT  = 0x8000;
 
-    static uint8_t testData[] = {
-        0x31, 0x32, 0x33,
-        0x34, 0x35, 0x36,
-        0x37, 0x38, 0x39,
-        0x00
-    };
+    static const int FRAME_LENGTH = 27;
+    static const int SEQUENCE_LENGTH = 1600;
 
-    static const int SEQUENCE_LENGTH = 110;
+    static uint8_t frame[FRAME_LENGTH];
 
     alignas(4) static uint16_t sequence[SEQUENCE_LENGTH];
 
@@ -42,21 +38,40 @@ namespace callitx {
         return crc;
     }
 
+    // Build synthetic CRSF test frame
+    // Logic analyzer only
+    static void buildFrame() {
+
+        frame[0] = 0xEE;
+        frame[1] = 0x19;
+        frame[2] = 0x16;
+
+        // Synthetic payload for offline testing
+        for (int i = 0; i < 22; i++) {
+            frame[3 + i] = 0;
+        }
+
+        frame[25] = 0x02;
+
+        // CRC over type, payload and status
+        frame[26] = crc8(&frame[2], 24);
+    }
+
+    // Encode inverted UART
     static void buildSequence() {
 
-        // Calculate CRC8 of the first nine bytes
-        testData[9] = crc8(testData, 9);
+        buildFrame();
 
         int pos = 0;
 
-        for (unsigned int i = 0; i < sizeof(testData); i++) {
+        for (int i = 0; i < FRAME_LENGTH; i++) {
 
-            uint8_t value = testData[i];
+            uint8_t value = frame[i];
 
-            // Inverted start bit
+            // Start bit
             sequence[pos++] = HIGH_BIT;
 
-            // 8 data bits, LSB first
+            // Data bits, LSB first
             for (int bit = 0; bit < 8; bit++) {
 
                 if (value & (1 << bit)) {
@@ -66,12 +81,12 @@ namespace callitx {
                 }
             }
 
-            // Inverted stop bit
+            // Stop bit
             sequence[pos++] = LOW_BIT;
         }
 
-        // Idle LOW: 25 us
-        for (int i = 0; i < 10; i++) {
+        // Fill remaining interval with idle LOW
+        while (pos < SEQUENCE_LENGTH) {
             sequence[pos++] = LOW_BIT;
         }
     }
