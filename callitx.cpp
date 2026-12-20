@@ -9,17 +9,43 @@ namespace callitx {
     static const uint16_t HIGH_BIT = 0x8028;
     static const uint16_t LOW_BIT  = 0x8000;
 
-    static const uint8_t testData[] = {
-        0x55, 0xAA, 0x00, 0xFF,
-        0xEE, 0x19, 0x16
+    static uint8_t testData[] = {
+        0x31, 0x32, 0x33,
+        0x34, 0x35, 0x36,
+        0x37, 0x38, 0x39,
+        0x00
     };
 
-    // 7 bytes x 10 bits + 10 idle bits
-    static const int SEQUENCE_LENGTH = 80;
+    static const int SEQUENCE_LENGTH = 110;
 
     alignas(4) static uint16_t sequence[SEQUENCE_LENGTH];
 
+    // CRC8 DVB-S2
+    static uint8_t crc8(const uint8_t *data, int length) {
+
+        uint8_t crc = 0;
+
+        for (int i = 0; i < length; i++) {
+
+            crc ^= data[i];
+
+            for (int bit = 0; bit < 8; bit++) {
+
+                if (crc & 0x80) {
+                    crc = (crc << 1) ^ 0xD5;
+                } else {
+                    crc <<= 1;
+                }
+            }
+        }
+
+        return crc;
+    }
+
     static void buildSequence() {
+
+        // Calculate CRC8 of the first nine bytes
+        testData[9] = crc8(testData, 9);
 
         int pos = 0;
 
@@ -110,6 +136,7 @@ namespace callitx {
         NRF_PWM3->SHORTS = 0;
 
         if (running) {
+
             NRF_PWM3->EVENTS_STOPPED = 0;
             NRF_PWM3->TASKS_STOP = 1;
 
