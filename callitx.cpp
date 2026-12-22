@@ -27,12 +27,9 @@ namespace callitx {
 
     static uint8_t frame[FRAME_LENGTH];
 
-    // Double buffering
+    // Independent EasyDMA buffers
     alignas(4) static uint16_t sequenceA[SEQUENCE_LENGTH];
     alignas(4) static uint16_t sequenceB[SEQUENCE_LENGTH];
-
-    static uint16_t *activeBuffer = sequenceA;
-    static uint16_t *inactiveBuffer = sequenceB;
 
     // CRC8 DVB-S2
     static uint8_t crc8(const uint8_t *data, int length) {
@@ -128,35 +125,74 @@ namespace callitx {
         }
     }
 
-    // Configure DMA pointers
-    // Only call while PWM is stopped
+    // Prepare two different test frames.
+    // Only call while PWM is stopped.
+    static void prepareTestBuffers() {
+
+        uint16_t savedRoll = channels[0];
+
+        channels[0] = CHANNEL_MIN;
+        buildSequence(sequenceA);
+
+        channels[0] = CHANNEL_MAX;
+        buildSequence(sequenceB);
+
+        channels[0] = savedRoll;
+
+        __DMB();
+    }
+
+    // Configure independent DMA pointers
     static void configureBuffers() {
 
-        NRF_PWM3->SEQ[0].PTR = (uint32_t)activeBuffer;
+        NRF_PWM3->SEQ[0].PTR = (uint32_t)sequenceA;
         NRF_PWM3->SEQ[0].CNT = SEQUENCE_LENGTH;
         NRF_PWM3->SEQ[0].REFRESH = 0;
         NRF_PWM3->SEQ[0].ENDDELAY = 0;
 
-        NRF_PWM3->SEQ[1].PTR = (uint32_t)activeBuffer;
+        NRF_PWM3->SEQ[1].PTR = (uint32_t)sequenceB;
         NRF_PWM3->SEQ[1].CNT = SEQUENCE_LENGTH;
         NRF_PWM3->SEQ[1].REFRESH = 0;
         NRF_PWM3->SEQ[1].ENDDELAY = 0;
     }
 
-    // Stop PWM before changing DMA pointers
-    static void pauseOutput() {
+    // Clear PWM events
+    static void clearEvents() {
+
+        NRF_PWM3->EVENTS_STOPPED = 0;
+
+        NRF_PWM3->EVENTS_SEQSTARTED[0] = 0;
+        NRF_PWM3->EVENTS_SEQSTARTED[1] = 0;
+
+        NRF_PWM3->EVENTS_SEQEND[0] = 0;
+        NRF_PWM3->EVENTS_SEQEND[1] = 0;
+
+        NRF_PWM3->EVENTS_LOOPSDONE = 0;
+    }
+
+    // Stop PWM with bounded polling
+    static bool pauseOutput() {
 
         NRF_PWM3->SHORTS = 0;
 
-        if (running) {
-
-            NRF_PWM3->EVENTS_STOPPED = 0;
-            NRF_PWM3->TASKS_STOP = 1;
-
-            while (!NRF_PWM3->EVENTS_STOPPED) {}
-
-            running = false;
+        if (!running) {
+            return true;
         }
+
+        NRF_PWM3->EVENTS_STOPPED = 0;
+        NRF_PWM3->TASKS_STOP = 1;
+
+        for (uint32_t i = 0; i < 1000000; i++) {
+
+            if (NRF_PWM3->EVENTS_STOPPED) {
+
+                running = false;
+                return true;
+            }
+        }
+
+        // Do not modify DMA buffers if stopping failed.
+        return false;
     }
 
     //%
@@ -164,15 +200,13 @@ namespace callitx {
 
         if (initialized) return;
 
-        activeBuffer = sequenceA;
-        inactiveBuffer = sequenceB;
-
-        buildSequence(activeBuffer);
+        prepareTestBuffers();
 
         auto pin = pxt::getPin(100);
         pin->setDigitalValue(0);
 
         NRF_PWM3->ENABLE = 0;
+        NRF_PWM3->SHORTS = 0;
 
         NRF_PWM3->PSEL.OUT[0] = pin->name;
         NRF_PWM3->PSEL.OUT[1] = 0xFFFFFFFF;
@@ -183,10 +217,14 @@ namespace callitx {
         NRF_PWM3->PRESCALER = 0;
         NRF_PWM3->COUNTERTOP = 40;
         NRF_PWM3->DECODER = 0;
+
+        // One loop consists of SEQ[0] and SEQ[1].
         NRF_PWM3->LOOP = 1;
 
         configureBuffers();
+        clearEvents();
 
+        // Restart SEQ[0] after the complete loop.
         NRF_PWM3->SHORTS =
             PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
 
@@ -201,8 +239,12 @@ namespace callitx {
         if (!initialized) init();
         if (running) return;
 
+        clearEvents();
+
         NRF_PWM3->SHORTS =
             PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
+
+        __DMB();
 
         NRF_PWM3->TASKS_SEQSTART[0] = 1;
 
@@ -214,7 +256,9 @@ namespace callitx {
 
         if (!initialized) return;
 
-        pauseOutput();
+        if (!pauseOutput()) {
+            return;
+        }
 
         NRF_PWM3->ENABLE = 0;
         NRF_PWM3->PSEL.OUT[0] = 0xFFFFFFFF;
@@ -261,24 +305,11 @@ namespace callitx {
             return;
         }
 
-        // Prepare new data without modifying active DMA
-        buildSequence(inactiveBuffer);
-
-        bool wasRunning = running;
-
-        // Stop DMA before switching pointers
-        pauseOutput();
-
-        // Swap buffers
-        uint16_t *temp = activeBuffer;
-        activeBuffer = inactiveBuffer;
-        inactiveBuffer = temp;
-
-        configureBuffers();
-
-        // Restart only if output was running before
-        if (wasRunning) {
-            sendTest();
+        // V0.0.13: no DMA modifications during playback.
+        if (running) {
+            return;
         }
+
+        prepareTestBuffers();
     }
 }
