@@ -22,18 +22,49 @@ namespace callitx {
         else port->OUTCLR = mask;
     }
 
+    // V0.0.15: isolated copy benchmark, never writes DMA memory.
+    static const unsigned COPY_WORDS = 270;
+    alignas(4) static volatile uint16_t copySource[COPY_WORDS];
+    alignas(4) static volatile uint16_t copyTarget[COPY_WORDS];
+    static volatile uint32_t lastCopyCycles = 0;
+    static volatile uint32_t maxCopyCycles = 0;
+    static bool dwtReady = false;
+
+    static bool prepareDwt() {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        if (DWT->CTRL & (1u << 25)) return false; // NOCYCCNT
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+        __DSB();
+        __ISB();
+        uint32_t before = DWT->CYCCNT;
+        for (volatile unsigned i = 0; i < 32; ++i) { __NOP(); }
+        return DWT->CYCCNT != before;
+    }
+
+    static void benchmarkCopy() {
+        diagnosticWrite(true);
+        uint32_t start = DWT->CYCCNT;
+        for (unsigned i = 0; i < COPY_WORDS; ++i)
+            copyTarget[i] = copySource[i];
+        __DMB();
+        uint32_t elapsed = DWT->CYCCNT - start;
+        diagnosticWrite(false);
+        lastCopyCycles = elapsed;
+        if (elapsed > maxCopyCycles) maxCopyCycles = elapsed;
+    }
+
     static void pwmHandler() {
         if (NRF_PWM3->EVENTS_SEQEND[0]) {
             NRF_PWM3->EVENTS_SEQEND[0] = 0;
             (void)NRF_PWM3->EVENTS_SEQEND[0];
             ++countA;
-            diagnosticWrite(true);
+            benchmarkCopy();
         }
         if (NRF_PWM3->EVENTS_SEQEND[1]) {
             NRF_PWM3->EVENTS_SEQEND[1] = 0;
             (void)NRF_PWM3->EVENTS_SEQEND[1];
             ++countB;
-            diagnosticWrite(false);
+            benchmarkCopy();
         }
         __DSB();
     }
@@ -317,6 +348,13 @@ namespace callitx {
         NRF_PWM3->SHORTS =
             PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
 
+        // Initialize isolated benchmark data before enabling the IRQ.
+        for (unsigned i = 0; i < COPY_WORDS; ++i)
+            copySource[i] = sequenceA[i];
+        lastCopyCycles = maxCopyCycles = 0;
+        dwtReady = prepareDwt();
+        if (!dwtReady) return;
+
         // If IRQ registration is unavailable, do not start this test.
         if (!installDiagnosticIRQ()) return;
 
@@ -383,7 +421,7 @@ namespace callitx {
             return;
         }
 
-        // V0.0.14: no DMA modifications during playback.
+        // V0.0.15: no DMA modifications during playback.
         if (running) {
             return;
         }
