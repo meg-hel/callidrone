@@ -14,7 +14,10 @@ namespace callitx {
     static const int FRAME_LENGTH = 27;
     static const int SEQUENCE_LENGTH = 1600;
 
-    // Synthetic channel values for logic analyzer only
+    static const int CHANNEL_MIN = 172;
+    static const int CHANNEL_MAX = 1811;
+
+    // Initial values for offline testing only
     static uint16_t channels[CHANNEL_COUNT] = {
         992, 992, 172, 992,
         1811, 172, 1811, 172,
@@ -24,7 +27,12 @@ namespace callitx {
 
     static uint8_t frame[FRAME_LENGTH];
 
-    alignas(4) static uint16_t sequence[SEQUENCE_LENGTH];
+    // Double buffering
+    alignas(4) static uint16_t sequenceA[SEQUENCE_LENGTH];
+    alignas(4) static uint16_t sequenceB[SEQUENCE_LENGTH];
+
+    static uint16_t *activeBuffer = sequenceA;
+    static uint16_t *inactiveBuffer = sequenceB;
 
     // CRC8 DVB-S2
     static uint8_t crc8(const uint8_t *data, int length) {
@@ -83,18 +91,15 @@ namespace callitx {
         frame[1] = 0x19;
         frame[2] = 0x16;
 
-        // Encode all 16 channels
         packChannels(&frame[3]);
 
-        // CH5 arming mode
         frame[25] = 0x02;
 
-        // CRC over type, payload and status
         frame[26] = crc8(&frame[2], 24);
     }
 
-    // Encode inverted UART
-    static void buildSequence() {
+    // Encode inverted UART into selected buffer
+    static void buildSequence(uint16_t *buffer) {
 
         buildFrame();
 
@@ -104,26 +109,53 @@ namespace callitx {
 
             uint8_t value = frame[i];
 
-            // Start bit
-            sequence[pos++] = HIGH_BIT;
+            buffer[pos++] = HIGH_BIT;
 
-            // Data bits, LSB first
             for (int bit = 0; bit < 8; bit++) {
 
                 if (value & (1 << bit)) {
-                    sequence[pos++] = LOW_BIT;
+                    buffer[pos++] = LOW_BIT;
                 } else {
-                    sequence[pos++] = HIGH_BIT;
+                    buffer[pos++] = HIGH_BIT;
                 }
             }
 
-            // Stop bit
-            sequence[pos++] = LOW_BIT;
+            buffer[pos++] = LOW_BIT;
         }
 
-        // Fill remaining interval with idle LOW
         while (pos < SEQUENCE_LENGTH) {
-            sequence[pos++] = LOW_BIT;
+            buffer[pos++] = LOW_BIT;
+        }
+    }
+
+    // Configure DMA pointers
+    // Only call while PWM is stopped
+    static void configureBuffers() {
+
+        NRF_PWM3->SEQ[0].PTR = (uint32_t)activeBuffer;
+        NRF_PWM3->SEQ[0].CNT = SEQUENCE_LENGTH;
+        NRF_PWM3->SEQ[0].REFRESH = 0;
+        NRF_PWM3->SEQ[0].ENDDELAY = 0;
+
+        NRF_PWM3->SEQ[1].PTR = (uint32_t)activeBuffer;
+        NRF_PWM3->SEQ[1].CNT = SEQUENCE_LENGTH;
+        NRF_PWM3->SEQ[1].REFRESH = 0;
+        NRF_PWM3->SEQ[1].ENDDELAY = 0;
+    }
+
+    // Stop PWM before changing DMA pointers
+    static void pauseOutput() {
+
+        NRF_PWM3->SHORTS = 0;
+
+        if (running) {
+
+            NRF_PWM3->EVENTS_STOPPED = 0;
+            NRF_PWM3->TASKS_STOP = 1;
+
+            while (!NRF_PWM3->EVENTS_STOPPED) {}
+
+            running = false;
         }
     }
 
@@ -132,7 +164,10 @@ namespace callitx {
 
         if (initialized) return;
 
-        buildSequence();
+        activeBuffer = sequenceA;
+        inactiveBuffer = sequenceB;
+
+        buildSequence(activeBuffer);
 
         auto pin = pxt::getPin(100);
         pin->setDigitalValue(0);
@@ -150,15 +185,7 @@ namespace callitx {
         NRF_PWM3->DECODER = 0;
         NRF_PWM3->LOOP = 1;
 
-        NRF_PWM3->SEQ[0].PTR = (uint32_t)sequence;
-        NRF_PWM3->SEQ[0].CNT = SEQUENCE_LENGTH;
-        NRF_PWM3->SEQ[0].REFRESH = 0;
-        NRF_PWM3->SEQ[0].ENDDELAY = 0;
-
-        NRF_PWM3->SEQ[1].PTR = (uint32_t)sequence;
-        NRF_PWM3->SEQ[1].CNT = SEQUENCE_LENGTH;
-        NRF_PWM3->SEQ[1].REFRESH = 0;
-        NRF_PWM3->SEQ[1].ENDDELAY = 0;
+        configureBuffers();
 
         NRF_PWM3->SHORTS =
             PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
@@ -174,6 +201,9 @@ namespace callitx {
         if (!initialized) init();
         if (running) return;
 
+        NRF_PWM3->SHORTS =
+            PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
+
         NRF_PWM3->TASKS_SEQSTART[0] = 1;
 
         running = true;
@@ -184,15 +214,7 @@ namespace callitx {
 
         if (!initialized) return;
 
-        NRF_PWM3->SHORTS = 0;
-
-        if (running) {
-
-            NRF_PWM3->EVENTS_STOPPED = 0;
-            NRF_PWM3->TASKS_STOP = 1;
-
-            while (!NRF_PWM3->EVENTS_STOPPED) {}
-        }
+        pauseOutput();
 
         NRF_PWM3->ENABLE = 0;
         NRF_PWM3->PSEL.OUT[0] = 0xFFFFFFFF;
@@ -201,5 +223,62 @@ namespace callitx {
 
         running = false;
         initialized = false;
+    }
+
+    //%
+    void setChannel(int channel, int value) {
+
+        if (channel < 0 || channel >= CHANNEL_COUNT) {
+            return;
+        }
+
+        if (value < CHANNEL_MIN) {
+            value = CHANNEL_MIN;
+        }
+
+        if (value > CHANNEL_MAX) {
+            value = CHANNEL_MAX;
+        }
+
+        channels[channel] = (uint16_t)value;
+    }
+
+    //%
+    int getChannel(int channel) {
+
+        if (channel < 0 || channel >= CHANNEL_COUNT) {
+            return 0;
+        }
+
+        return channels[channel];
+    }
+
+    //%
+    void updateChannels() {
+
+        if (!initialized) {
+            init();
+            return;
+        }
+
+        // Prepare new data without modifying active DMA
+        buildSequence(inactiveBuffer);
+
+        bool wasRunning = running;
+
+        // Stop DMA before switching pointers
+        pauseOutput();
+
+        // Swap buffers
+        uint16_t *temp = activeBuffer;
+        activeBuffer = inactiveBuffer;
+        inactiveBuffer = temp;
+
+        configureBuffers();
+
+        // Restart only if output was running before
+        if (wasRunning) {
+            sendTest();
+        }
     }
 }
