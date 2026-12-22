@@ -1,22 +1,108 @@
+enum CalliDroneChannel {
+    //% block="Roll (CH1)"
+    Roll = 0,
+    //% block="Pitch (CH2)"
+    Pitch = 1,
+    //% block="Gas (CH3)"
+    Throttle = 2,
+    //% block="Yaw (CH4)"
+    Yaw = 3,
+    //% block="AUX1 (CH5)"
+    AUX1 = 4,
+    //% block="AUX2 (CH6)"
+    AUX2 = 5,
+    //% block="AUX3 (CH7)"
+    AUX3 = 6,
+    //% block="AUX4 (CH8)"
+    AUX4 = 7,
+    //% block="AUX5 (CH9)"
+    AUX5 = 8,
+    //% block="AUX6 (CH10)"
+    AUX6 = 9,
+    //% block="AUX7 (CH11)"
+    AUX7 = 10,
+    //% block="AUX8 (CH12)"
+    AUX8 = 11,
+    //% block="AUX9 (CH13)"
+    AUX9 = 12,
+    //% block="AUX10 (CH14)"
+    AUX10 = 13,
+    //% block="AUX11 (CH15)"
+    AUX11 = 14,
+    //% block="AUX12 (CH16)"
+    AUX12 = 15
+}
+
 //% color=#485D91 icon="\uf1eb" weight=90
 //% block="CalliDrone"
 namespace callitx {
 
+    /**
+     * Initialisiert CalliDrone.
+     */
     //% blockId=callitx_init
     //% block="CalliDrone initialisieren"
-    //% weight=100
     //% shim=callitx::init
-    export function init(): void {}
+    //% weight=100
+    export function init(): void {
+    }
 
+    /**
+     * Startet die Ausgabe des Testsignals.
+     */
     //% blockId=callitx_test
     //% block="CalliDrone Testsignal senden"
-    //% weight=90
     //% shim=callitx::sendTest
-    export function sendTest(): void {}
+    //% weight=90
+    export function sendTest(): void {
+    }
 
+    /**
+     * Stoppt die Ausgabe des Testsignals.
+     */
     //% blockId=callitx_stop
     //% block="CalliDrone Testsignal stoppen"
-    //% weight=80
     //% shim=callitx::stop
-    export function stop(): void {}
+    //% weight=80
+    export function stop(): void {
+    }
+
+    /**
+     * Setzt einen gespeicherten Kanalwert.
+     * Die Übertragung erfolgt separat.
+     */
+    //% blockId=callitx_set_channel
+    //% block="CalliDrone setze Kanal %channel auf %value"
+    //% shim=callitx::setChannel
+    //% value.min=172 value.max=1811 value.defl=992
+    //% weight=70
+    export function setChannel(
+        channel: CalliDroneChannel,
+        value: number
+    ): void {
+    }
+
+    /**
+     * Liest einen gespeicherten Kanalwert.
+     */
+    //% blockId=callitx_get_channel
+    //% block="CalliDrone lies Kanal %channel"
+    //% shim=callitx::getChannel
+    //% weight=60
+    export function getChannel(
+        channel: CalliDroneChannel
+    ): number {
+        return 0
+    }
+
+    /**
+     * Übernimmt die gespeicherten Kanalwerte
+     * in die CRSF-Ausgabe.
+     */
+    //% blockId=callitx_update_channels
+    //% block="CalliDrone Kanalwerte übertragen"
+    //% shim=callitx::updateChannels
+    //% weight=50
+    export function updateChannels(): void {
+    }
 }
