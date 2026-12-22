@@ -13,7 +13,7 @@ namespace callitx {
     static volatile uint32_t countB = 0;
 
     static const uint32_t IRQ_MASK =
-        PWM_INTENSET_SEQEND0_Msk | PWM_INTENSET_SEQEND1_Msk;
+        PWM_INTENSET_SEQSTARTED0_Msk | PWM_INTENSET_SEQSTARTED1_Msk;
 
     static void diagnosticWrite(bool high) {
         NRF_GPIO_Type *port = (diagnosticPin & 32u) ? NRF_P1 : NRF_P0;
@@ -22,49 +22,19 @@ namespace callitx {
         else port->OUTCLR = mask;
     }
 
-    // V0.0.15: isolated copy benchmark, never writes DMA memory.
-    static const unsigned COPY_WORDS = 270;
-    alignas(4) static volatile uint16_t copySource[COPY_WORDS];
-    alignas(4) static volatile uint16_t copyTarget[COPY_WORDS];
-    static volatile uint32_t lastCopyCycles = 0;
-    static volatile uint32_t maxCopyCycles = 0;
-    static bool dwtReady = false;
-
-    static bool prepareDwt() {
-        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-        if (DWT->CTRL & (1u << 25)) return false; // NOCYCCNT
-        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-        __DSB();
-        __ISB();
-        uint32_t before = DWT->CYCCNT;
-        for (volatile unsigned i = 0; i < 32; ++i) { __NOP(); }
-        return DWT->CYCCNT != before;
-    }
-
-    static void benchmarkCopy() {
-        diagnosticWrite(true);
-        uint32_t start = DWT->CYCCNT;
-        for (unsigned i = 0; i < COPY_WORDS; ++i)
-            copyTarget[i] = copySource[i];
-        __DMB();
-        uint32_t elapsed = DWT->CYCCNT - start;
-        diagnosticWrite(false);
-        lastCopyCycles = elapsed;
-        if (elapsed > maxCopyCycles) maxCopyCycles = elapsed;
-    }
+    // V0.0.16: immutable DMA buffers, pointer-switch test only.
+    static void advancePointer(unsigned slot);
 
     static void pwmHandler() {
-        if (NRF_PWM3->EVENTS_SEQEND[0]) {
-            NRF_PWM3->EVENTS_SEQEND[0] = 0;
-            (void)NRF_PWM3->EVENTS_SEQEND[0];
-            ++countA;
-            benchmarkCopy();
-        }
-        if (NRF_PWM3->EVENTS_SEQEND[1]) {
-            NRF_PWM3->EVENTS_SEQEND[1] = 0;
-            (void)NRF_PWM3->EVENTS_SEQEND[1];
-            ++countB;
-            benchmarkCopy();
+        for (unsigned slot = 0; slot < 2; ++slot) {
+            if (NRF_PWM3->EVENTS_SEQSTARTED[slot]) {
+                NRF_PWM3->EVENTS_SEQSTARTED[slot] = 0;
+                (void)NRF_PWM3->EVENTS_SEQSTARTED[slot];
+                diagnosticWrite(true);
+                advancePointer(slot);
+                __DSB();
+                diagnosticWrite(false);
+            }
         }
         __DSB();
     }
@@ -96,8 +66,8 @@ namespace callitx {
         if (!irqInstalled) return;
         NVIC_DisableIRQ(PWM3_IRQn);
         NRF_PWM3->INTENCLR = IRQ_MASK;
-        NRF_PWM3->EVENTS_SEQEND[0] = 0;
-        NRF_PWM3->EVENTS_SEQEND[1] = 0;
+        NRF_PWM3->EVENTS_SEQSTARTED[0] = 0;
+        NRF_PWM3->EVENTS_SEQSTARTED[1] = 0;
         __DSB();
         NVIC_ClearPendingIRQ(PWM3_IRQn);
         NVIC_SetVector(PWM3_IRQn, previousVector);
@@ -130,6 +100,20 @@ namespace callitx {
     // Independent EasyDMA buffers
     alignas(4) static uint16_t sequenceA[SEQUENCE_LENGTH];
     alignas(4) static uint16_t sequenceB[SEQUENCE_LENGTH];
+    alignas(4) static uint16_t sequenceC[SEQUENCE_LENGTH];
+    static uint16_t * const sequences[3] = {sequenceA, sequenceB, sequenceC};
+    static unsigned nextIndex[2] = {0, 1};
+
+    static void advancePointer(unsigned slot) {
+        // Each slot advances by two positions: A,C,B or B,A,C.
+        // Late/coalesced events may change the observed order, but all
+        // possible pointers refer to complete, immutable test sequences.
+        nextIndex[slot] = (nextIndex[slot] + 2u) % 3u;
+        NRF_PWM3->SEQ[slot].PTR = (uint32_t)sequences[nextIndex[slot]];
+        if (slot == 0) ++countA;
+        else ++countB;
+    }
+
 
     // CRC8 DVB-S2
     static uint8_t crc8(const uint8_t *data, int length) {
@@ -225,7 +209,7 @@ namespace callitx {
         }
     }
 
-    // Prepare two different test frames.
+    // Prepare three different test frames.
     // Only call while PWM is stopped.
     static void prepareTestBuffers() {
 
@@ -234,8 +218,11 @@ namespace callitx {
         channels[0] = CHANNEL_MIN;
         buildSequence(sequenceA);
 
-        channels[0] = CHANNEL_MAX;
+        channels[0] = 992;
         buildSequence(sequenceB);
+
+        channels[0] = CHANNEL_MAX;
+        buildSequence(sequenceC);
 
         channels[0] = savedRoll;
 
@@ -244,6 +231,8 @@ namespace callitx {
 
     // Configure independent DMA pointers
     static void configureBuffers() {
+        nextIndex[0] = 0;
+        nextIndex[1] = 1;
 
         NRF_PWM3->SEQ[0].PTR = (uint32_t)sequenceA;
         NRF_PWM3->SEQ[0].CNT = SEQUENCE_LENGTH;
@@ -348,12 +337,7 @@ namespace callitx {
         NRF_PWM3->SHORTS =
             PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;
 
-        // Initialize isolated benchmark data before enabling the IRQ.
-        for (unsigned i = 0; i < COPY_WORDS; ++i)
-            copySource[i] = sequenceA[i];
-        lastCopyCycles = maxCopyCycles = 0;
-        dwtReady = prepareDwt();
-        if (!dwtReady) return;
+        configureBuffers();
 
         // If IRQ registration is unavailable, do not start this test.
         if (!installDiagnosticIRQ()) return;
@@ -421,7 +405,7 @@ namespace callitx {
             return;
         }
 
-        // V0.0.15: no DMA modifications during playback.
+        // V0.0.16: no DMA modifications during playback.
         if (running) {
             return;
         }
