@@ -1,4 +1,3 @@
-
 enum CalliDroneChannel {
     //% block="Roll (CH1)"
     Roll = 0,
@@ -99,6 +98,15 @@ namespace callitx {
     //% shim=callitx::getSoftDeviceStatus
     //% weight=40
     export function getSoftDeviceStatus(): number {
+        return -1
+    }
+
+    /** Liest den aktuellen RTC2-Ressourcenstatus. */
+    //% blockId=callitx_rtc2_status
+    //% block="CalliDrone RTC2-Status"
+    //% shim=callitx::getRTC2Status
+    //% weight=30
+    export function getRTC2Status(): number {
         return -1
     }
 }
