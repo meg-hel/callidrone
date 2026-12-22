@@ -1,3 +1,4 @@
+
 enum CalliDroneChannel {
     //% block="Roll (CH1)"
     Roll = 0,
@@ -37,9 +38,7 @@ enum CalliDroneChannel {
 //% block="CalliDrone"
 namespace callitx {
 
-    /**
-     * Initialisiert CalliDrone.
-     */
+    /** Initialisiert CalliDrone. */
     //% blockId=callitx_init
     //% block="CalliDrone initialisieren"
     //% shim=callitx::init
@@ -47,9 +46,7 @@ namespace callitx {
     export function init(): void {
     }
 
-    /**
-     * Startet die Ausgabe des Testsignals.
-     */
+    /** Startet die Ausgabe des Testsignals. */
     //% blockId=callitx_test
     //% block="CalliDrone Testsignal senden"
     //% shim=callitx::sendTest
@@ -57,9 +54,7 @@ namespace callitx {
     export function sendTest(): void {
     }
 
-    /**
-     * Stoppt die Ausgabe des Testsignals.
-     */
+    /** Stoppt die Ausgabe des Testsignals. */
     //% blockId=callitx_stop
     //% block="CalliDrone Testsignal stoppen"
     //% shim=callitx::stop
@@ -67,10 +62,7 @@ namespace callitx {
     export function stop(): void {
     }
 
-    /**
-     * Setzt einen gespeicherten Kanalwert.
-     * Die Übertragung erfolgt separat.
-     */
+    /** Setzt einen gespeicherten Kanalwert. Die Übertragung erfolgt separat. */
     //% blockId=callitx_set_channel
     //% block="CalliDrone setze Kanal %channel auf %value"
     //% shim=callitx::setChannel
@@ -82,9 +74,7 @@ namespace callitx {
     ): void {
     }
 
-    /**
-     * Liest einen gespeicherten Kanalwert.
-     */
+    /** Liest einen gespeicherten Kanalwert. */
     //% blockId=callitx_get_channel
     //% block="CalliDrone lies Kanal %channel"
     //% shim=callitx::getChannel
@@ -95,14 +85,20 @@ namespace callitx {
         return 0
     }
 
-    /**
-     * Übernimmt die gespeicherten Kanalwerte
-     * in die CRSF-Ausgabe.
-     */
+    /** Übernimmt die gespeicherten Kanalwerte in die CRSF-Ausgabe. */
     //% blockId=callitx_update_channels
     //% block="CalliDrone Kanalwerte übertragen"
     //% shim=callitx::updateChannels
     //% weight=50
     export function updateChannels(): void {
+    }
+
+    /** Liest den aktuellen SoftDevice-Status. */
+    //% blockId=callitx_softdevice_status
+    //% block="CalliDrone SoftDevice-Status"
+    //% shim=callitx::getSoftDeviceStatus
+    //% weight=40
+    export function getSoftDeviceStatus(): number {
+        return -1
     }
 }
