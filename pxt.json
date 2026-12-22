@@ -1,6 +1,6 @@
 {
     "name": "callidrone",
-    "version": "0.0.17",
+    "version": "0.0.18",
     "description": "Drohnenfernsteuerung mit Calliope mini V3 und ExpressLRS",
     "license": "MIT",
     "dependencies": {
