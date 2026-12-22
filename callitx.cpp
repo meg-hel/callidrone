@@ -9,8 +9,18 @@ namespace callitx {
     static const uint16_t HIGH_BIT = 0x8028;
     static const uint16_t LOW_BIT  = 0x8000;
 
+    static const int CHANNEL_COUNT = 16;
+    static const int PAYLOAD_LENGTH = 22;
     static const int FRAME_LENGTH = 27;
     static const int SEQUENCE_LENGTH = 1600;
+
+    // Synthetic channel values for logic analyzer only
+    static uint16_t channels[CHANNEL_COUNT] = {
+        992, 992, 172, 992,
+        1811, 172, 1811, 172,
+        300, 400, 500, 600,
+        700, 800, 900, 1000
+    };
 
     static uint8_t frame[FRAME_LENGTH];
 
@@ -38,19 +48,45 @@ namespace callitx {
         return crc;
     }
 
-    // Build synthetic CRSF test frame
-    // Logic analyzer only
+    // Pack 16 channels into 22 bytes
+    static void packChannels(uint8_t *payload) {
+
+        for (int i = 0; i < PAYLOAD_LENGTH; i++) {
+            payload[i] = 0;
+        }
+
+        int bitPosition = 0;
+
+        for (int ch = 0; ch < CHANNEL_COUNT; ch++) {
+
+            uint16_t value = channels[ch] & 0x07FF;
+
+            for (int bit = 0; bit < 11; bit++) {
+
+                if (value & (1 << bit)) {
+
+                    int byteIndex = bitPosition / 8;
+                    int bitIndex = bitPosition % 8;
+
+                    payload[byteIndex] |= (1 << bitIndex);
+                }
+
+                bitPosition++;
+            }
+        }
+    }
+
+    // Build CRSF test frame
     static void buildFrame() {
 
         frame[0] = 0xEE;
         frame[1] = 0x19;
         frame[2] = 0x16;
 
-        // Synthetic payload for offline testing
-        for (int i = 0; i < 22; i++) {
-            frame[3 + i] = 0;
-        }
+        // Encode all 16 channels
+        packChannels(&frame[3]);
 
+        // CH5 arming mode
         frame[25] = 0x02;
 
         // CRC over type, payload and status
