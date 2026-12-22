@@ -1,5 +1,6 @@
 #include "pxt.h"
 #include "nrf.h"
+#include "nrf_sdm.h"
 
 namespace callitx {
 
@@ -412,4 +413,13 @@ namespace callitx {
 
         prepareTestBuffers();
     }
+    // V0.0.17: read-only SoftDevice diagnostic.
+    //%
+    int getSoftDeviceStatus() {
+        uint8_t enabled = 0;
+        uint32_t result = sd_softdevice_is_enabled(&enabled);
+        if (result != 0) return -1;
+        return enabled ? 1 : 0;
+    }
+
 }
