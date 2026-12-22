@@ -422,4 +422,23 @@ namespace callitx {
         return enabled ? 1 : 0;
     }
 
+    // V0.0.18: read-only RTC2 resource diagnostic.
+    //%
+    int getRTC2Status() {
+        int status = 0;
+        uint32_t counterBefore = NRF_RTC2->COUNTER;
+
+        pxt::sleep_ms(100);
+
+        uint32_t counterAfter = NRF_RTC2->COUNTER;
+
+        if (counterBefore != counterAfter) status |= 1;
+        if (NRF_RTC2->INTENSET != 0) status |= 2;
+        if (NRF_RTC2->EVTENSET != 0) status |= 4;
+        if (NVIC_GetEnableIRQ(RTC2_IRQn)) status |= 8;
+        if (NVIC_GetPendingIRQ(RTC2_IRQn)) status |= 16;
+
+        return status;
+    }
+
 }
