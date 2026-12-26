@@ -1,6 +1,6 @@
 {
     "name": "callidrone",
-    "version": "0.0.20",
+    "version": "0.0.21",
     "description": "CalliDrone CRSF extension for Calliope mini V3",
     "dependencies": {
         "core": "*"
