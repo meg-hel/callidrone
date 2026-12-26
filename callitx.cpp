@@ -2,6 +2,7 @@
 #include "nrf.h"
 #include "nrf_sdm.h"
 #include "nrf_soc.h"
+#include "nrf_nvic.h"
 
 namespace callitx {
 
@@ -41,41 +42,70 @@ namespace callitx {
         __DSB();
     }
 
-    static bool installDiagnosticIRQ() {
-        // Do not take over an already enabled interrupt.
-        if (NVIC_GetEnableIRQ(PWM3_IRQn) || NRF_PWM3->INTENSET)
-            return false;
+    // V0.0.21: use the S113 NVIC API for interrupt configuration.
+    static bool irqFault = false;
 
-        // Cortex-M4 vector table must be in writable RAM.
-        uint32_t table = SCB->VTOR;
-        if (table < 0x20000000u || table > 0x2001FE00u)
-            return false;
-
-        previousVector = NVIC_GetVector(PWM3_IRQn);
-        previousPriority = NVIC_GetPriority(PWM3_IRQn);
-        NVIC_SetVector(PWM3_IRQn, (uint32_t)pwmHandler);
-        NVIC_SetPriority(PWM3_IRQn, 6);
-        countA = countB = 0;
-        diagnosticWrite(false);
-        NVIC_ClearPendingIRQ(PWM3_IRQn);
-        NRF_PWM3->INTENSET = IRQ_MASK;
-        irqInstalled = true;
-        NVIC_EnableIRQ(PWM3_IRQn);
-        return true;
-    }
-
-    static void removeDiagnosticIRQ() {
-        if (!irqInstalled) return;
-        NVIC_DisableIRQ(PWM3_IRQn);
+    static bool removeDiagnosticIRQ() {
+        if (!irqInstalled) return !irqFault;
         NRF_PWM3->INTENCLR = IRQ_MASK;
         NRF_PWM3->EVENTS_SEQSTARTED[0] = 0;
         NRF_PWM3->EVENTS_SEQSTARTED[1] = 0;
         __DSB();
-        NVIC_ClearPendingIRQ(PWM3_IRQn);
+        if (sd_nvic_DisableIRQ(PWM3_IRQn) != NRF_SUCCESS ||
+            sd_nvic_ClearPendingIRQ(PWM3_IRQn) != NRF_SUCCESS) {
+            irqFault = true;
+            return false;
+        }
         NVIC_SetVector(PWM3_IRQn, previousVector);
-        NVIC_SetPriority(PWM3_IRQn, previousPriority);
+        __DSB();
+        __ISB();
+        if (sd_nvic_SetPriority(PWM3_IRQn, previousPriority) != NRF_SUCCESS) {
+            irqFault = true;
+            return false;
+        }
         diagnosticWrite(false);
         irqInstalled = false;
+        return !irqFault;
+    }
+
+    static bool installDiagnosticIRQ() {
+        if (irqFault || irqInstalled) return false;
+        uint8_t enabled = 0;
+        if (sd_softdevice_is_enabled(&enabled) != NRF_SUCCESS || !enabled)
+            return false;
+        if (NVIC_GetEnableIRQ(PWM3_IRQn) || NRF_PWM3->INTENSET)
+            return false;
+        uint32_t pending = 0;
+        if (sd_nvic_GetPendingIRQ(PWM3_IRQn, &pending) != NRF_SUCCESS || pending)
+            return false;
+        uint32_t table = SCB->VTOR;
+        if (table < 0x20000000u || table > 0x2001FE00u)
+            return false;
+        previousVector = NVIC_GetVector(PWM3_IRQn);
+        if (sd_nvic_GetPriority(PWM3_IRQn, &previousPriority) != NRF_SUCCESS)
+            return false;
+        // A reset priority (0) may not be restorable through S113.
+        // In that case retain the legal application priority 6 on teardown.
+        if (previousPriority == 0 || previousPriority == 1 || previousPriority == 4)
+            previousPriority = 6;
+        if (sd_nvic_SetPriority(PWM3_IRQn, 6) != NRF_SUCCESS)
+            return false;
+        NVIC_SetVector(PWM3_IRQn, (uint32_t)pwmHandler);
+        __DSB();
+        __ISB();
+        irqInstalled = true;
+        countA = countB = 0;
+        diagnosticWrite(false);
+        if (sd_nvic_ClearPendingIRQ(PWM3_IRQn) != NRF_SUCCESS) {
+            removeDiagnosticIRQ();
+            return false;
+        }
+        NRF_PWM3->INTENSET = IRQ_MASK;
+        if (sd_nvic_EnableIRQ(PWM3_IRQn) != NRF_SUCCESS) {
+            removeDiagnosticIRQ();
+            return false;
+        }
+        return true;
     }
 
     static const uint16_t HIGH_BIT = 0x8028;
@@ -289,7 +319,8 @@ namespace callitx {
     //%
     void init() {
 
-        if (initialized) return;
+        if (initialized || irqFault) return;
+        if (NRF_PWM3->ENABLE || NRF_PWM3->INTENSET || NVIC_GetEnableIRQ(PWM3_IRQn)) return;
 
         prepareTestBuffers();
 
@@ -332,7 +363,7 @@ namespace callitx {
     void sendTest() {
 
         if (!initialized) init();
-        if (running) return;
+        if (!initialized || running || irqFault) return;
 
         clearEvents();
 
@@ -356,9 +387,10 @@ namespace callitx {
 
         if (!initialized) return;
 
-        removeDiagnosticIRQ();
+        bool irqOK = removeDiagnosticIRQ();
 
         if (!pauseOutput()) {
+            irqFault = true;
             return;
         }
 
@@ -369,6 +401,7 @@ namespace callitx {
 
         running = false;
         initialized = false;
+        if (!irqOK) irqFault = true;
     }
 
     //%
@@ -437,7 +470,9 @@ namespace callitx {
         if (NRF_RTC2->INTENSET != 0) status |= 2;
         if (NRF_RTC2->EVTENSET != 0) status |= 4;
         if (NVIC_GetEnableIRQ(RTC2_IRQn)) status |= 8;
-        if (NVIC_GetPendingIRQ(RTC2_IRQn)) status |= 16;
+        uint32_t pending = 0;
+        if (sd_nvic_GetPendingIRQ(RTC2_IRQn, &pending) != NRF_SUCCESS) return -1;
+        if (pending) status |= 16;
 
         return status;
     }
