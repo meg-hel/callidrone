@@ -1,6 +1,7 @@
 #include "pxt.h"
 #include "nrf.h"
 #include "nrf_sdm.h"
+#include "nrf_soc.h"
 
 namespace callitx {
 
@@ -437,6 +438,42 @@ namespace callitx {
         if (NRF_RTC2->EVTENSET != 0) status |= 4;
         if (NVIC_GetEnableIRQ(RTC2_IRQn)) status |= 8;
         if (NVIC_GetPendingIRQ(RTC2_IRQn)) status |= 16;
+
+        return status;
+    }
+
+    // V0.0.19: read-only PPI resource diagnostic.
+    //%
+    int getPPIStatus(int channel) {
+        if (channel < 0 || channel > 31) {
+            return -1;
+        }
+
+        if (getSoftDeviceStatus() != 1) {
+            return -1;
+        }
+
+        uint32_t enabledChannels = 0;
+        uint32_t result = sd_ppi_channel_enable_get(&enabledChannels);
+        if (result != NRF_SUCCESS) {
+            return -1;
+        }
+
+        uint32_t mask = 1UL << channel;
+        int status = 0;
+
+        if (mask & NRF_SOC_SD_PPI_CHANNELS_SD_ENABLED_MSK) {
+            status |= 1;
+        }
+
+        // Known CODAL reservations (provisional).
+        if (channel <= 7) {
+            status |= 2;
+        }
+
+        if (enabledChannels & mask) {
+            status |= 4;
+        }
 
         return status;
     }
