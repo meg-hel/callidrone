@@ -1,8 +1,7 @@
 {
     "name": "callidrone",
-    "version": "0.0.19",
-    "description": "Drohnenfernsteuerung mit Calliope mini V3 und ExpressLRS",
-    "license": "MIT",
+    "version": "0.0.20",
+    "description": "CalliDrone CRSF extension for Calliope mini V3",
     "dependencies": {
         "core": "*"
     },
@@ -15,6 +14,7 @@
     "testFiles": [
         "test.ts"
     ],
+    "public": true,
     "supportedTargets": [
         "calliope"
     ],
