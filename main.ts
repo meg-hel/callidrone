@@ -1,4 +1,3 @@
-
 enum CalliDroneChannel {
     //% block="Roll (CH1)"
     Roll = 0,
@@ -108,6 +107,16 @@ namespace callitx {
     //% channel.min=0 channel.max=31 channel.defl=8
     //% weight=20
     export function getPPIStatus(channel: number): number {
+        return -1
+    }
+
+    /** Liest die Kanalmaske einer PPI-Gruppe. */
+    //% blockId=callitx_ppi_group_status
+    //% block="CalliDrone PPI-Gruppenmaske Gruppe %group"
+    //% shim=callitx::getPPIGroupStatus
+    //% group.min=0 group.max=5 group.defl=0
+    //% weight=10
+    export function getPPIGroupStatus(group: number): number {
         return -1
     }
 }
