@@ -478,4 +478,29 @@ namespace callitx {
         return status;
     }
 
+    // V0.0.20: read-only PPI group diagnostic.
+    //%
+    int getPPIGroupStatus(int group) {
+        if (group < 0 || group > 5) {
+            return -1;
+        }
+
+        if (getSoftDeviceStatus() != 1) {
+            return -1;
+        }
+
+        uint32_t mask = 1UL << group;
+        if (mask & NRF_SOC_SD_PPI_GROUPS_SD_ENABLED_MSK) {
+            return -2;
+        }
+
+        uint32_t channels = 0;
+        uint32_t result = sd_ppi_group_get(group, &channels);
+        if (result != NRF_SUCCESS) {
+            return -1;
+        }
+
+        return (int)channels;
+    }
+
 }
