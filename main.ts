@@ -1,3 +1,4 @@
+
 enum CalliDroneChannel {
     //% block="Roll (CH1)"
     Roll = 0,
@@ -42,24 +43,21 @@ namespace callitx {
     //% block="CalliDrone initialisieren"
     //% shim=callitx::init
     //% weight=100
-    export function init(): void {
-    }
+    export function init(): void {}
 
     /** Startet die Ausgabe des Testsignals. */
     //% blockId=callitx_test
     //% block="CalliDrone Testsignal senden"
     //% shim=callitx::sendTest
     //% weight=90
-    export function sendTest(): void {
-    }
+    export function sendTest(): void {}
 
     /** Stoppt die Ausgabe des Testsignals. */
     //% blockId=callitx_stop
     //% block="CalliDrone Testsignal stoppen"
     //% shim=callitx::stop
     //% weight=80
-    export function stop(): void {
-    }
+    export function stop(): void {}
 
     /** Setzt einen gespeicherten Kanalwert. Die Übertragung erfolgt separat. */
     //% blockId=callitx_set_channel
@@ -67,20 +65,14 @@ namespace callitx {
     //% shim=callitx::setChannel
     //% value.min=172 value.max=1811 value.defl=992
     //% weight=70
-    export function setChannel(
-        channel: CalliDroneChannel,
-        value: number
-    ): void {
-    }
+    export function setChannel(channel: CalliDroneChannel, value: number): void {}
 
     /** Liest einen gespeicherten Kanalwert. */
     //% blockId=callitx_get_channel
     //% block="CalliDrone lies Kanal %channel"
     //% shim=callitx::getChannel
     //% weight=60
-    export function getChannel(
-        channel: CalliDroneChannel
-    ): number {
+    export function getChannel(channel: CalliDroneChannel): number {
         return 0
     }
 
@@ -89,8 +81,7 @@ namespace callitx {
     //% block="CalliDrone Kanalwerte übertragen"
     //% shim=callitx::updateChannels
     //% weight=50
-    export function updateChannels(): void {
-    }
+    export function updateChannels(): void {}
 
     /** Liest den aktuellen SoftDevice-Status. */
     //% blockId=callitx_softdevice_status
@@ -107,6 +98,16 @@ namespace callitx {
     //% shim=callitx::getRTC2Status
     //% weight=30
     export function getRTC2Status(): number {
+        return -1
+    }
+
+    /** Liest den Reservierungs- und Aktivierungsstatus eines PPI-Kanals. */
+    //% blockId=callitx_ppi_status
+    //% block="CalliDrone PPI-Status Kanal %channel"
+    //% shim=callitx::getPPIStatus
+    //% channel.min=0 channel.max=31 channel.defl=8
+    //% weight=20
+    export function getPPIStatus(channel: number): number {
         return -1
     }
 }
