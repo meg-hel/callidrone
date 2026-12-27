@@ -28,7 +28,52 @@ namespace callitx {
     // V0.0.16: immutable DMA buffers, pointer-switch test only.
     static void advancePointer(unsigned slot);
 
+    // V0.0.22: experimental RTC2 interval diagnostics.
+    static bool rtcOwned = false;
+    static bool lifecycleBusy = false;
+    static uint32_t rtcSavedPrescaler = 0;
+    static bool rtcHavePrevious = false;
+    static uint32_t rtcPrevious = 0;
+    static volatile uint32_t rtcStats[7] = {};
+    int getRTC2Status();
+
+    static bool startRTC() {
+        if (rtcOwned || getRTC2Status() != 0) return false;
+        // Conservative lab-only check, not an ownership allocator.
+        if (NRF_RTC2->COUNTER != 0 || NRF_RTC2->EVENTS_TICK ||
+            NRF_RTC2->EVENTS_OVRFLW) return false;
+        for (unsigned i = 0; i < 4; ++i)
+            if (NRF_RTC2->CC[i] || NRF_RTC2->EVENTS_COMPARE[i]) return false;
+        rtcSavedPrescaler = NRF_RTC2->PRESCALER;
+        for (unsigned i = 0; i < 7; ++i) rtcStats[i] = 0;
+        rtcHavePrevious = false;
+        NRF_RTC2->PRESCALER = 0;
+        NRF_RTC2->TASKS_CLEAR = 1;
+        NRF_RTC2->TASKS_START = 1;
+        rtcOwned = true;
+        return true;
+    }
+
+    static void stopRTC() {
+        if (!rtcOwned) return;
+        NRF_RTC2->TASKS_STOP = 1;
+        // Allow the asynchronous LFCLK task to complete.
+        pxt::sleep_ms(2);
+        NRF_RTC2->TASKS_CLEAR = 1;
+        pxt::sleep_ms(2);
+        NRF_RTC2->PRESCALER = rtcSavedPrescaler;
+        NRF_RTC2->EVENTS_TICK = 0;
+        NRF_RTC2->EVENTS_OVRFLW = 0;
+        for (unsigned i = 0; i < 4; ++i)
+            NRF_RTC2->EVENTS_COMPARE[i] = 0;
+        rtcOwned = false;
+    }
+
     static void pwmHandler() {
+        uint32_t now = NRF_RTC2->COUNTER;
+        bool dual = NRF_PWM3->EVENTS_SEQSTARTED[0] &&
+                    NRF_PWM3->EVENTS_SEQSTARTED[1];
+        bool handled = false;
         for (unsigned slot = 0; slot < 2; ++slot) {
             if (NRF_PWM3->EVENTS_SEQSTARTED[slot]) {
                 NRF_PWM3->EVENTS_SEQSTARTED[slot] = 0;
@@ -37,9 +82,30 @@ namespace callitx {
                 advancePointer(slot);
                 __DSB();
                 diagnosticWrite(false);
+                handled = true;
             }
         }
+        if (handled && rtcOwned) {
+            if (dual) ++rtcStats[6];
+            if (rtcHavePrevious) {
+                uint32_t elapsed = (now - rtcPrevious) & 0x00FFFFFFu;
+                rtcStats[0] = elapsed;
+                if (!rtcStats[3] || elapsed < rtcStats[1]) rtcStats[1] = elapsed;
+                if (elapsed > rtcStats[2]) rtcStats[2] = elapsed;
+                ++rtcStats[3];
+                if (elapsed >= 152) ++rtcStats[4];
+                if (elapsed < 96) ++rtcStats[5];
+            }
+            rtcPrevious = now;
+            rtcHavePrevious = true;
+        }
         __DSB();
+    }
+
+    //%
+    int getRTC2Measurement(int metric) {
+        if (metric < 0 || metric > 6) return -1;
+        return (int)rtcStats[metric];
     }
 
     // V0.0.21: use the S113 NVIC API for interrupt configuration.
@@ -319,7 +385,7 @@ namespace callitx {
     //%
     void init() {
 
-        if (initialized || irqFault) return;
+        if (initialized || irqFault || lifecycleBusy) return;
         if (NRF_PWM3->ENABLE || NRF_PWM3->INTENSET || NVIC_GetEnableIRQ(PWM3_IRQn)) return;
 
         prepareTestBuffers();
@@ -363,7 +429,8 @@ namespace callitx {
     void sendTest() {
 
         if (!initialized) init();
-        if (!initialized || running || irqFault) return;
+        if (!initialized || running || irqFault || lifecycleBusy) return;
+        lifecycleBusy = true;
 
         clearEvents();
 
@@ -373,27 +440,36 @@ namespace callitx {
         configureBuffers();
 
         // If IRQ registration is unavailable, do not start this test.
-        if (!installDiagnosticIRQ()) return;
+        if (!startRTC()) { lifecycleBusy = false; return; }
+        if (!installDiagnosticIRQ()) {
+            stopRTC();
+            lifecycleBusy = false;
+            return;
+        }
 
         __DMB();
 
         NRF_PWM3->TASKS_SEQSTART[0] = 1;
 
         running = true;
+        lifecycleBusy = false;
     }
 
     //%
     void stop() {
 
-        if (!initialized) return;
+        if (!initialized || lifecycleBusy) return;
+        lifecycleBusy = true;
 
         bool irqOK = removeDiagnosticIRQ();
 
         if (!pauseOutput()) {
             irqFault = true;
+            lifecycleBusy = false;
             return;
         }
 
+        stopRTC();
         NRF_PWM3->ENABLE = 0;
         NRF_PWM3->PSEL.OUT[0] = 0xFFFFFFFF;
 
@@ -402,6 +478,7 @@ namespace callitx {
         running = false;
         initialized = false;
         if (!irqOK) irqFault = true;
+        lifecycleBusy = false;
     }
 
     //%
@@ -434,6 +511,7 @@ namespace callitx {
 
     //%
     void updateChannels() {
+        if (lifecycleBusy) return;
 
         if (!initialized) {
             init();
